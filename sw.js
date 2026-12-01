@@ -5,7 +5,7 @@
  *              이미지 목록은 jecheol.json의 image 필드에서 만든다. (하나가 실패해도 설치·앱 동작에는 영향 없음)
  * 앱 파일이나 데이터를 바꾸면 CACHE 버전을 올린다.
  */
-const CACHE = 'now-jecheol-v10';
+const CACHE = 'now-jecheol-v11';
 const IMG_DIR = './assets/images/';
 const ASSETS = [
   './',
