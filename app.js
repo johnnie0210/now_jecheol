@@ -150,7 +150,9 @@
       .sort((a, b) => prices.get(a.id).changePct - prices.get(b.id).changePct);
     $('cheap').hidden = !cheap.length;
     if (cheap.length) {
-      $('cheap-sub').textContent = '평년보다 10% 이상 저렴한 이번 달 제철 품목 ' + cheap.length + '종 · 소매가 기준 · 출처: KAMIS';
+      const [, mm, dd] = prices.get(cheap[0].id).regday.split('-');
+      $('cheap-sub').textContent = '평년보다 10% 이상 저렴한 이번 달 제철 품목 ' + cheap.length + '종 · 소매가 기준 · ' +
+        Number(mm) + '/' + Number(dd) + ' 기준 · 출처: KAMIS';
       renderList($('cheap-list'), cheap, '');
     } else {
       $('cheap-list').innerHTML = '';

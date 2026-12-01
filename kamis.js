@@ -15,7 +15,8 @@
 
   const ENDPOINT = 'https://www.kamis.or.kr/service/price/xml.do';
   const CACHE_PREFIX = 'now_jecheol.kamis.';      // + regday + '.' + 부류코드
-  const CACHE_KEEP_DAYS = 3;
+  const LOOKBACK_DAYS = 7;                        // 당일가 없는 날(주말·공휴일)이면 최대 7일 전까지 거슬러 조회
+  const CACHE_KEEP_DAYS = LOOKBACK_DAYS;          // 거슬러 조회한 날의 결과까지 보관
 
   /*
    * 품목 매핑 : 우리 품목 id → KAMIS 후보 [{ cat: 부류코드, item: 품목코드, kinds: [품종코드 우선순위] }]
@@ -187,19 +188,33 @@
 
   /**
    * 전체 시세 불러오기 (부류마다 하루 1번)
+   * 조회일은 전날부터. 당일가가 있는 매핑 품목이 없으면(주말·공휴일 : nodata 또는 당일가 '-') 하루씩 거슬러
+   *   최대 LOOKBACK_DAYS일 안의 최근 조사일을 쓴다. offline·error가 섞이면 거슬러 가지 않는다. 날짜·부류별 캐시로 같은 날 다시 불러도 API를 다시 부르지 않는다.
    * 결과 Map<품목 id, { price, normal, changePct, verdict, label, unit, regday, kindName, rankName }>
-   *   인증키가 없거나 모든 부류가 실패하면 빈 Map
+   *   regday = 실제로 쓴 조사일. 인증키가 없거나 모든 부류가 실패하면 빈 Map
    */
   async function load(now) {
     const cred = credentials();
     const out = { enabled: !!cred, regday: regday(now), prices: new Map(), status: {} };
     if (!cred) return out;
     cachePrune(out.regday);
-    const byCat = {};
-    await Promise.all(categories.map(async (cat) => {
-      try { byCat[cat] = await fetchCategory(out.regday, cat, cred); out.status[cat] = byCat[cat].status; }
-      catch (e) { out.status[cat] = 'offline'; }
-    }));
+    let byCat = {};
+    const d = new Date(out.regday + 'T00:00:00');
+    for (let back = 0; back < LOOKBACK_DAYS; back++) {
+      const day = ymd(d);
+      const status = {};
+      byCat = {};
+      await Promise.all(categories.map(async (cat) => {
+        try { byCat[cat] = await fetchCategory(day, cat, cred); status[cat] = byCat[cat].status; }
+        catch (e) { status[cat] = 'offline'; }
+      }));
+      out.regday = day;
+      out.status = status;
+      const usable = Object.keys(MAP).some((id) => pickRow(Number(id), byCat));
+      const failed = Object.values(status).some((s) => s === 'offline' || s === 'error');
+      if (usable || failed) break;
+      d.setDate(d.getDate() - 1);
+    }
     Object.keys(MAP).forEach((id) => {
       const r = pickRow(Number(id), byCat);
       if (!r) return;
